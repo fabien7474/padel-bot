@@ -90,15 +90,23 @@ DISTANT
 
 # 3. Accès ----------------------------------------------------------------------------------------------
 etape "3. Accès au rapport et accès Internet"
-CODE="$(curl -s -o /dev/null -m 10 -w '%{http_code}' "http://$BEELINK/padel-rapport.html")"
-[ "$CODE" = 200 ] && ok "rapport joignable sur le réseau Tailscale (http://$BEELINK/)" || ko "rapport injoignable sur Tailscale (HTTP $CODE) : ./publier-rapport.sh"
-
-# Nom public et clés secrètes, lus sur le Beelink, gardés en mémoire seulement.
+# Nom Tailscale, adresse Tailscale et clés secrètes, lus sur le Beelink, gardés en mémoire seulement.
 mapfile -t SECRETS < <(ssh -o BatchMode=yes "$BEELINK" 'cd "$(dirname "$(readlink -f ~/.local/bin/padel)")" || exit
   tailscale status --self --json | python3 -c "import json,sys; print(json.load(sys.stdin)[\"Self\"][\"DNSName\"].rstrip(\".\"))"
+  tailscale ip -4 | head -1
   for k in PADEL_MCP_TOKEN PADEL_FFT_TOKEN; do printf "%s\n" "$(grep -E "^\s*$k=" .env 2>/dev/null | tail -1 | cut -d= -f2- | tr -d "\"'\'' \r")"; done')
-HOTE="${SECRETS[0]:-}"; MCP="${SECRETS[1]:-}"; FFT="${SECRETS[2]:-}"
+HOTE="${SECRETS[0]:-}"; TSIP="${SECRETS[1]:-}"; MCP="${SECRETS[2]:-}"; FFT="${SECRETS[3]:-}"
 [ -n "$HOTE" ] || { ko "nom Tailscale du Beelink introuvable"; HOTE=x.invalid; }
+
+# Rapport : servi uniquement sur l'adresse Tailscale du Beelink. On la vise directement, car sur le réseau
+# local le nom du Beelink peut désigner son adresse locale, où le rapport n'est pas servi.
+if [ -n "$TSIP" ]; then
+  CODE="$(curl -s -o /dev/null -m 10 -w '%{http_code}' --resolve "$HOTE:80:$TSIP" "http://$HOTE/padel-rapport.html")"
+  [ "$CODE" = 200 ] && ok "rapport joignable sur le réseau Tailscale (http://${HOTE%%.*}/)" \
+    || ko "rapport injoignable sur Tailscale (HTTP $CODE) : ce poste est-il connecté à Tailscale ? sinon ./publier-rapport.sh sur le Beelink"
+else
+  ko "adresse Tailscale du Beelink introuvable"
+fi
 
 # Adresse publique via un DNS public (Cloudflare) : le test passe par Internet même si ce poste est sur Tailscale.
 IP="$(curl -s -m 10 -H 'accept: application/dns-json' "https://cloudflare-dns.com/dns-query?name=$HOTE&type=A" \
