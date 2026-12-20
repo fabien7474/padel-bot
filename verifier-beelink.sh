@@ -19,6 +19,10 @@ if [ -f "$HOME/.config/systemd/user/padel-mcp.service" ]; then
 else
   echo "  --  connecteur Claude non installé (./install-mcp.sh)"
 fi
+if [ -f "$HOME/.config/systemd/user/padel-fft.service" ]; then
+  systemctl --user is-enabled --quiet padel-fft && systemctl --user is-active --quiet padel-fft \
+    && ok "webservice FFT (padel-fft)" || ko "webservice FFT arrêté  ->  ./install-fft.sh"
+fi
 SERVE="$(sudo tailscale serve status 2>&1)"
 echo "$SERVE" | grep -q "resultats" && ok "rapport web http://$(hostname)/" || ko "rapport web non publié  ->  ./publier-rapport.sh"
 if [ -f "$HOME/.config/systemd/user/padel-mcp.service" ]; then

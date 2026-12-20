@@ -198,6 +198,26 @@ Dans Claude (sur claude.ai, depuis un ordinateur) : **Customize → Connectors �
 
 Test sans Claude : `.venv/bin/python dispo.py mercredi 18h45`.
 
+### Réservations en temps réel : webservice « contrôleur d'accès » FFT
+
+La FFT propose aux clubs un « contrôleur d'accès » (documentation « Intégration du contrôleur d'accès » V3.2). À chaque création, modification ou annulation de réservation, ADOC appelle **notre** URL HTTPS avec le détail de la réservation : court, horaires, joueurs. Chaque notification est signée par HMAC-SHA1 avec une clé secrète choisie par le club. C'est plus fiable que les relevés : chaque changement arrive à la seconde, sur tous les courts, sans session ADOC à entretenir.
+
+`fft_webservice.py` reçoit ces notifications :
+- **signature valide** : la notification entre dans l'historique permanent (type `fft_notification`, action `creation`, `modification` ou `annulation`), réduite au court, aux horaires et aux noms des joueurs. Les e-mails, portables, badges et le consentement CNIL ne sont **jamais** conservés. L'état courant de chaque réservation, avec les versions successives des joueurs, est tenu dans `fft-reservations.json` (dossier de données du bot, 30 jours après le créneau) ;
+- **signature fausse ou autre club** : rien n'entre dans l'historique ; la notification réduite va en quarantaine (`fft-quarantaine.jsonl`) et la FFT reçoit un refus (403).
+
+La documentation FFT n'est pas univoque sur la chaîne signée : deux variantes sont acceptées, et `bot.log` indique celle qui a été reconnue.
+
+**Mise en place** (d'abord en environnement de test FFT, puis en production) :
+
+1. La FFT crée l'entrée du contrôleur d'accès du club.
+2. Le club déclare le contrôleur dans ADOC et choisit la clé HMAC. Ajoutez-la dans `.env` : `PADEL_FFT_HMAC_KEY=...`.
+3. Sur le Beelink : `./install-fft.sh`. Le script installe le service permanent `padel-fft`, crée le jeton secret de l'URL et ouvre le chemin `/fft` dans Tailscale Funnel. Il affiche l'URL à transmettre à la FFT : `https://fab-beelink.….ts.net/fft/<jeton>/notifications`.
+4. Testez sans la FFT : `.venv/bin/python fft_simuler.py --url <URL>` (réservation fictive), `--scenario abus` (invités remplacés puis annulation), `--mauvaise-cle` (doit être refusée).
+5. La FFT déclenche une réservation de test : vérifiez `bot.log`, puis `.venv/bin/python padel_bot.py --verifier`.
+
+Pendant les tests conjoints, `PADEL_FFT_BRUT=oui` garde une copie intégrale des notifications (`fft-brut.jsonl`, avec données personnelles) : remettez `non` et supprimez ce fichier ensuite. Ce traitement est à inscrire au registre RGPD du club.
+
 ### Après un redémarrage du Beelink
 
 Tout repart seul : cron (relevés et entretien de session), le connecteur Claude (service systemd utilisateur, actif sans ouvrir de session grâce à `loginctl enable-linger`), Tailscale, la publication du rapport et Funnel. Pour le vérifier :
@@ -221,6 +241,7 @@ Seule la **session ADOC** peut ne pas survivre : si le Beelink est resté étein
 | `adherents.py` | liste des adhérents padel (export ADOC) et recherche `padel membre` |
 | `publier-rapport.sh` | rapport consultable à distance via Tailscale |
 | `dispo.py`, `padel_mcp.py`, `install-mcp.sh` | disponibilités des pistes en direct et connecteur Claude |
+| `fft_webservice.py`, `fft_simuler.py`, `install-fft.sh` | réservations en temps réel envoyées par la FFT (contrôleur d'accès) |
 | `verifier-beelink.sh` | contrôle après redémarrage : services, cron, Tailscale, état du bot |
 | `reconnexion-adoc.sh` | reconnexion à ADOC (raccourci de bureau « Reconnecter le bot ADOC ») |
 | `.env.example` | modèle de configuration |

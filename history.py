@@ -38,14 +38,22 @@ def append(root: Path, events):
         return 0
     root.mkdir(parents=True, exist_ok=True)
     n = 0
-    for ev in sorted(events, key=lambda e: e["at"]):
-        path = _year_file(root, ev["at"][:4])
-        prev = _last_hash(path)
-        rec = {**ev, "prev": prev}
-        rec["hash"] = hashlib.sha256((prev + _canon({k: v for k, v in rec.items() if k != "hash"})).encode()).hexdigest()
-        with open(path, "a", encoding="utf-8") as f:
-            f.write(_canon(rec) + "\n")
-        n += 1
+    # verrou : le bot (cron) et le webservice FFT peuvent écrire en même temps ; sans lui, deux lignes
+    # pourraient reprendre la même empreinte précédente et casser la chaîne
+    with open(root / ".verrou", "w") as lock:
+        try:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        except ImportError:
+            pass
+        for ev in sorted(events, key=lambda e: e["at"]):
+            path = _year_file(root, ev["at"][:4])
+            prev = _last_hash(path)
+            rec = {**ev, "prev": prev}
+            rec["hash"] = hashlib.sha256((prev + _canon({k: v for k, v in rec.items() if k != "hash"})).encode()).hexdigest()
+            with open(path, "a", encoding="utf-8") as f:
+                f.write(_canon(rec) + "\n")
+            n += 1
     return n
 
 
