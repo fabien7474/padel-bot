@@ -218,6 +218,25 @@ La documentation FFT n'est pas univoque sur la chaîne signée : deux variantes 
 
 Pendant les tests conjoints, `PADEL_FFT_BRUT=oui` garde une copie intégrale des notifications (`fft-brut.jsonl`, avec données personnelles) : remettez `non` et supprimez ce fichier ensuite. Ce traitement est à inscrire au registre RGPD du club.
 
+### Déployer un changement depuis le poste de développement
+
+Le code se modifie sur le poste de développement (clone dans `~/work/github/padel-bot`), jamais directement sur le Beelink. Une seule commande publie et installe :
+
+```bash
+./deployer.sh "ce qui change"   # commit de tous les changements, push, mise à jour du Beelink, vérifications
+./deployer.sh                   # sans message : pousse les commits déjà faits, puis met à jour et vérifie
+```
+
+Le script, lancé sur le poste de développement :
+
+1. commite (si un message est donné) et pousse sur GitHub, après avoir vérifié qu'on est sur `main` et que GitHub n'a pas de commits absents du poste ;
+2. se connecte au Beelink en SSH (Tailscale), refuse de continuer si des fichiers y ont été modifiés à la main, lance `padel maj`, vérifie que la version installée est bien celle poussée et que le Python compile, redémarre `padel-mcp` et `padel-fft` si du Python ou les dépendances ont changé, puis affiche `padel statut` ;
+3. vérifie les accès : rapport joignable sur le réseau Tailscale et, **depuis Internet** (adresse obtenue par un DNS public, donc hors Tailscale), connecteur Claude et webservice FFT joignables, connecteur refusé sans la bonne clé, rapport **non** exposé.
+
+Les clés secrètes du `.env` du Beelink sont lues pour les tests mais jamais affichées. Le script se termine avec le code `0` si tout est OK, `1` sinon. Si `install-linux.sh` ou `taches/` ont changé, il rappelle de relancer `./install-linux.sh` sur le Beelink (la crontab n'est pas réécrite automatiquement). Machine cible : `PADEL_BEELINK` (défaut `fab-beelink`).
+
+Prérequis sur le poste : accès SSH au Beelink sans mot de passe (`ssh fab-beelink true` doit répondre sans rien demander, par exemple avec Tailscale SSH : `sudo tailscale up --ssh` sur le Beelink), `git`, `curl` et `python3`.
+
 ### Après un redémarrage du Beelink
 
 Tout repart seul : cron (relevés et entretien de session), le connecteur Claude (service systemd utilisateur, actif sans ouvrir de session grâce à `loginctl enable-linger`), Tailscale, la publication du rapport et Funnel. Pour le vérifier :
@@ -243,5 +262,6 @@ Seule la **session ADOC** peut ne pas survivre : si le Beelink est resté étein
 | `dispo.py`, `padel_mcp.py`, `install-mcp.sh` | disponibilités des pistes en direct et connecteur Claude |
 | `fft_webservice.py`, `fft_simuler.py`, `install-fft.sh` | réservations en temps réel envoyées par la FFT (contrôleur d'accès) |
 | `verifier-beelink.sh` | contrôle après redémarrage : services, cron, Tailscale, état du bot |
+| `deployer.sh` | déploiement en une commande depuis le poste de développement : push, mise à jour du Beelink, vérifications |
 | `reconnexion-adoc.sh` | reconnexion à ADOC (raccourci de bureau « Reconnecter le bot ADOC ») |
 | `.env.example` | modèle de configuration |
