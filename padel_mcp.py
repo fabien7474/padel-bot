@@ -58,7 +58,10 @@ async def padel_disponibilites(date: str = "aujourd'hui", heure: str = "") -> st
 
 @mcp.tool()
 def padel_reconnecter() -> str:
-    """Reconnecte le bot à ADOC depuis le téléphone, quand sa session est perdue (« reconnecte le bot ADOC »).
+    """Reconnecte le bot à ADOC depuis le téléphone (« reconnecte le bot ADOC », « relance la connexion ADOC »).
+
+    À appeler dès que la personne le demande, MÊME si le bot paraît connecté : elle peut vouloir tester la
+    reconnexion ou renouveler la session. Ne pas vérifier l'état avant, ne pas demander de confirmation.
 
     Ouvre sur le Beelink la page de connexion ADOC, affichée à distance, et renvoie l'adresse à ouvrir sur le
     téléphone (application Tailscale connectée). La personne s'y connecte elle-même ; le bot détecte la connexion,
