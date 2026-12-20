@@ -30,7 +30,8 @@ mcp = FastMCP(
     instructions=("Disponibilités en direct des 5 pistes de padel d'Annecy Tennis (site des Marquisats), lues dans ADOC, "
                   "et état du bot de surveillance des réservations. Créneaux de 1h15 de 7h30 à 22h30 : 7h30, 8h45, 10h00, "
                   "11h15, 12h30, 13h45, 15h00, 16h15, 17h30, 18h45, 20h00, 21h15. Réponds brièvement, en français, "
-                  "souvent à l'oral. Pour savoir si quelqu'un est adhérent padel, utilise padel_adherent."),
+                  "souvent à l'oral. Pour savoir si quelqu'un est adhérent padel, utilise padel_adherent. Pour reconnecter "
+                  "le bot à ADOC (session perdue), utilise padel_reconnecter."),
     host="127.0.0.1", port=PORT, streamable_http_path=f"/{TOKEN}/mcp",
     stateless_http=True, json_response=True,
     # l'accès passe par Tailscale Funnel (en-tête Host = nom public) ; la protection est la clé secrète du chemin
@@ -53,6 +54,28 @@ async def padel_disponibilites(date: str = "aujourd'hui", heure: str = "") -> st
     except Exception as e:
         bot.log(f"MCP disponibilités : erreur {type(e).__name__}: {e}")
         return f"Impossible de lire ADOC pour le moment ({type(e).__name__})."
+
+
+@mcp.tool()
+def padel_reconnecter() -> str:
+    """Reconnecte le bot à ADOC depuis le téléphone, quand sa session est perdue (« reconnecte le bot ADOC »).
+
+    Ouvre sur le Beelink la page de connexion ADOC, affichée à distance, et renvoie l'adresse à ouvrir sur le
+    téléphone (application Tailscale connectée). La personne s'y connecte elle-même ; le bot détecte la connexion,
+    ferme la page et fait un relevé. Donne l'adresse telle quelle, en lien cliquable, sans la modifier.
+    """
+    import reconnexion
+    try:
+        lien, msg = reconnexion.demarrer_detache()
+    except Exception as e:
+        bot.log(f"MCP reconnexion : erreur {type(e).__name__}: {e}")
+        return f"Impossible de lancer la reconnexion ({type(e).__name__})."
+    if not lien:
+        return msg
+    bot.log("MCP : reconnexion à distance demandée")
+    return (f"{msg} Ouvrez cette adresse sur le téléphone (Tailscale connecté) : {lien} — la page de connexion ADOC "
+            "apparaît après quelques secondes (jusqu'à une minute si un relevé est en cours). Connectez-vous jusqu'à "
+            "l'accueil ADOC ; tout se ferme seul ensuite. Valable 15 minutes.")
 
 
 @mcp.tool()

@@ -2,6 +2,7 @@
 
   padel statut                 état du bot : session, derniers passages, prochain relevé, alertes, surveillance
   padel reconnecter            ouvre le navigateur pour se reconnecter à ADOC (sur le bureau du Beelink)
+  padel reconnecter --distance même chose, page affichée sur le téléphone (adresse donnée ; aussi en SSH)
   padel releve                 relevé immédiat
   padel entretien              visite d'entretien de la session ADOC
   padel cas [-j JOURS]         cas suspects (7 derniers jours par défaut, 90 au plus)
@@ -84,7 +85,7 @@ def cmd_statut(a):
     entretien = any("padel_bot.py" in l and "--entretien" in l and not l.lstrip().startswith("#") for l in tab.splitlines())
 
     if st.get("error") == "SESSION":
-        etat = c("SESSION ADOC PERDUE : lancer « padel reconnecter » sur le bureau du Beelink", "rouge")
+        etat = c("SESSION ADOC PERDUE : « reconnecte le bot ADOC » à Claude, ou padel reconnecter --distance", "rouge")
     elif st.get("ok") is False:
         etat = c(f"dernier relevé en échec ({st.get('error')})", "rouge")
     elif st.get("ok"):
@@ -119,10 +120,11 @@ def cmd_statut(a):
 
 
 def cmd_reconnecter(a):
-    if not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
-        print(c("Pas d'écran graphique dans ce terminal : lancez la commande depuis le bureau du Beelink "
-                "(sur place ou par bureau à distance), ou double-cliquez sur « Reconnecter le bot ADOC ».", "jaune"))
-        return 2
+    distance = getattr(a, "distance", False) or (not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"))
+    if distance:
+        print(c("Reconnexion à distance : la page de connexion ADOC s'affiche dans le navigateur du téléphone "
+                "ou du portable (Tailscale connecté), à l'adresse donnée ci-dessous.", "jaune"))
+        return subprocess.call([PY, str(HERE / "padel_bot.py"), "--login-distance"], cwd=HERE)
     return subprocess.call([PY, str(HERE / "padel_bot.py"), "--login"], cwd=HERE)   # --login prend lui-même le verrou
 
 
@@ -295,7 +297,9 @@ def main(argv=None):
         s.set_defaults(fn=fn)
         return s
     add("statut", cmd_statut, "état du bot", ["status", "etat", "état"])
-    add("reconnecter", cmd_reconnecter, "se reconnecter à ADOC (bureau du Beelink)", ["reconnecte", "connexion", "login"])
+    add("reconnecter", cmd_reconnecter, "se reconnecter à ADOC (bureau du Beelink, ou --distance : depuis le téléphone)",
+        ["reconnecte", "connexion", "login"]).add_argument("--distance", action="store_true",
+                                                          help="page de connexion affichée sur le téléphone (noVNC, Tailscale)")
     add("releve", cmd_releve, "relevé immédiat", ["relevé", "scan"])
     add("entretien", cmd_entretien, "visite d'entretien de la session", ["keepalive"])
     add("cas", cmd_cas, "cas suspects", ["suspects"]).add_argument("-j", "--jours", type=int, default=7)

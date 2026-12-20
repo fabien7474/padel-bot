@@ -457,8 +457,9 @@ def health_check():
     session = st.get("error") == "SESSION"
     alert("session", session, "Session ADOC perdue",
           "Le bot n'est plus connecté à ADOC et n'a pas pu se reconnecter seul.\n"
-          "Pour le reconnecter : sur le bureau du Beelink (écran ou bureau à distance), double-clic sur "
-          "« Reconnecter le bot ADOC » (ou ./reconnexion-adoc.sh), puis se connecter jusqu'à l'accueil ADOC.")
+          "Pour le reconnecter depuis le téléphone : demandez à Claude « reconnecte le bot ADOC » (connecteur Padel), "
+          "ouvrez l'adresse donnée (Tailscale connecté) et connectez-vous jusqu'à l'accueil ADOC.\n"
+          "En SSH : padel reconnecter --distance. Sur le bureau du Beelink : « Reconnecter le bot ADOC ».")
     alert("echec", st.get("ok") is False and not session, "Relevé en échec",
           f"Le dernier relevé a échoué : {st.get('error')}.")
     entries = cron_releves()
@@ -655,10 +656,12 @@ def run_once():
     return 0 if res.get("ok") else 2   # 2 = session à reconnecter
 
 
-def login():
+def login(distance=False):
     """Ouvre un navigateur NORMAL (non piloté, donc accepté par la page de connexion FFT),
-    puis, une fois connecté, s'y raccroche juste le temps de copier la session."""
-    import time, urllib.request
+    puis, une fois connecté, s'y raccroche juste le temps de copier la session.
+    distance=True : le navigateur s'ouvre sur un écran virtuel affiché par noVNC (reconnexion depuis le téléphone,
+    voir reconnexion.py) ; l'adresse est affichée et la connexion attendue 15 minutes au plus."""
+    import contextlib, time, urllib.request
     from playwright.sync_api import sync_playwright
     PROFILE.mkdir(parents=True, exist_ok=True)
     port = 9333
@@ -669,11 +672,31 @@ def login():
     fcntl.flock(_LOCK, fcntl.LOCK_EX)
     with sync_playwright() as p:
         exe = browser_exe(p)
-    print("Une fenêtre de navigateur va s'ouvrir : connectez-vous à ADOC avec le compte du club")
-    print("(jusqu'à l'accueil ADOC, votre nom en haut à droite). NE FERMEZ PAS cette fenêtre.")
+    ecran_cm = contextlib.nullcontext(None)
+    if distance:
+        import reconnexion, secrets
+        ecran_cm = reconnexion.Ecran(os.environ.get("PADEL_VNC_MDP") or secrets.token_urlsafe(6)[:8])
+    with ecran_cm as ecran:
+        return _login_browser(exe, port, ecran, distance)
+
+
+def _login_browser(exe, port, ecran, distance):
+    import time, urllib.request
+    from playwright.sync_api import sync_playwright
+    env, extra = dict(os.environ), []
+    if ecran:
+        import reconnexion
+        env["DISPLAY"], extra = ecran["DISPLAY"], ecran["args"]
+        env.pop("WAYLAND_DISPLAY", None)
+        print("Ouvrez cette adresse sur le téléphone (Tailscale connecté) et connectez-vous à ADOC :")
+        print("   " + json.loads(reconnexion.ETAT.read_text(encoding="utf-8"))["url"])
+        log("Reconnexion à distance ouverte (noVNC)")
+    else:
+        print("Une fenêtre de navigateur va s'ouvrir : connectez-vous à ADOC avec le compte du club")
+        print("(jusqu'à l'accueil ADOC, votre nom en haut à droite). NE FERMEZ PAS cette fenêtre.")
     close_profile_browsers()
     proc = subprocess.Popen([exe, f"--user-data-dir={PROFILE}", f"--remote-debugging-port={port}",
-                             "--no-first-run", "--no-default-browser-check", ADOC])
+                             "--no-first-run", "--no-default-browser-check", *extra, ADOC], env=env)
     print("\nJ'attends la connexion (jusqu'à 15 minutes)...")
     ok = False
     for _ in range(180):                     # surveille les onglets sans piloter le navigateur (la FFT l'accepte)
@@ -708,7 +731,7 @@ def login():
         close_profile_browsers()   # le navigateur garde parfois des processus en arrière-plan
     print("Session enregistrée, le bot peut tourner." if ok else
           "Je ne vois pas de session ADOC ouverte : relancez et terminez bien la connexion.")
-    log("Connexion manuelle : " + ("OK" if ok else "échec"))
+    log(("Connexion à distance : " if distance else "Connexion manuelle : ") + ("OK" if ok else "échec"))
     if ok:
         print("Relevé de contrôle en cours...")
         code = run_once()
@@ -722,11 +745,13 @@ if __name__ == "__main__":
         ok = send_mail("Test d'alerte", "Ceci est un test : les alertes du bot padel arrivent bien.")
         print("E-mail de test envoyé." if ok else "Échec de l'envoi : voir bot.log (PADEL_ALERTE_EMAIL / PADEL_SMTP_PASSWORD dans .env).")
         sys.exit(0 if ok else 1)
-    if not any(a in args for a in ("--login", "--verifier", "--adherents", "--releve", "--forcer", "--entretien")):
+    if not any(a in args for a in ("--login", "--login-distance", "--verifier", "--adherents", "--releve", "--forcer", "--entretien")):
         print(__doc__)
         sys.exit(1)
     try:
-        if "--login" in args:
+        if "--login-distance" in args:
+            code = login(distance=True)
+        elif "--login" in args:
             code = login()
         elif "--verifier" in args:
             sys.exit(verify_history())

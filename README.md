@@ -53,6 +53,7 @@ L'installateur crée l'environnement Python `.venv`, installe Playwright et son 
 Le bot ne stocke **aucun mot de passe**.
 
 - `padel reconnecter` (ou `./reconnexion-adoc.sh`, ou le raccourci de bureau) ouvre un **Chromium normal**, non piloté, que la page de connexion FFT accepte. On s'y connecte soi-même, captcha compris, jusqu'à l'accueil ADOC. Le bot récupère alors la session.
+- **Depuis le téléphone**, sans bureau à distance : demandez à Claude « reconnecte le bot ADOC » (outil `padel_reconnecter` du connecteur Padel), ou en SSH `padel reconnecter --distance`. Le Beelink ouvre le même Chromium normal sur un écran virtuel (Xvfb), affiché dans Safari par noVNC à une adresse du type `http://fab-beelink.….ts.net:6077/vnc.html?…`. Cette page n'est joignable que par le réseau Tailscale, avec un mot de passe à usage unique inclus dans l'adresse, et seulement pendant la reconnexion (15 minutes au plus). On s'y connecte soi-même, au format portrait du téléphone. Le bot détecte l'accueil ADOC, copie la session, ferme tout et fait un relevé de contrôle. Installation, une fois : `./install-reconnexion.sh` (paquets xvfb, x11vnc, novnc, websockify).
 - La session (profil du navigateur et cookies) est gardée dans `~/.local/share/padel-bot`, en dehors du projet.
 - Quand la **session ADOC** expire, le bot la rouvre seul grâce à la connexion FFT, sans captcha.
 - Quand la **connexion FFT** expire, le bot ne tente pas de passer le captcha. Il envoie une alerte (e-mail, notification de bureau), se termine avec le code `2`, et reprend dès qu'on s'est reconnecté.
@@ -261,6 +262,7 @@ Seule la **session ADOC** peut ne pas survivre : si le Beelink est resté étein
 | `publier-rapport.sh` | rapport consultable à distance via Tailscale |
 | `dispo.py`, `padel_mcp.py`, `install-mcp.sh` | disponibilités des pistes en direct et connecteur Claude |
 | `fft_webservice.py`, `fft_simuler.py`, `install-fft.sh` | réservations en temps réel envoyées par la FFT (contrôleur d'accès) |
+| `reconnexion.py`, `install-reconnexion.sh` | reconnexion à ADOC depuis le téléphone (écran virtuel + noVNC, via Tailscale) |
 | `verifier-beelink.sh` | contrôle après redémarrage : services, cron, Tailscale, état du bot |
 | `deployer.sh` | déploiement en une commande depuis le poste de développement : push, mise à jour du Beelink, vérifications |
 | `reconnexion-adoc.sh` | reconnexion à ADOC (raccourci de bureau « Reconnecter le bot ADOC ») |
